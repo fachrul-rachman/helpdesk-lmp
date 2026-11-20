@@ -1,0 +1,80 @@
+Pemasangan fitur Arsip Percakapan
+
+1. Setelah source terbaru berada di server, jalankan dari folder project:
+
+   php artisan migrate --force
+   npm ci
+   npm run build
+
+2. Isi SMTP pada .env server. Jangan menyimpan kredensial ke Git:
+
+   MAIL_MAILER=smtp
+   MAIL_SCHEME=smtp
+   MAIL_HOST=host-smtp-anda
+   MAIL_PORT=587
+   MAIL_USERNAME=login-smtp-anda
+   MAIL_PASSWORD="password-smtp-anda"
+   MAIL_FROM_ADDRESS=alamat-pengirim-anda
+   MAIL_FROM_NAME="Helpdesk"
+
+   Ikuti pengaturan penyedia SMTP. Untuk TLS langsung pada port 465,
+   gunakan MAIL_SCHEME=smtps. Pastikan APP_URL adalah URL HTTPS aplikasi
+   yang dapat diakses SPV, karena email dan tautan lampiran memakainya.
+
+   Setelah mengubah .env:
+
+   php artisan config:cache
+   php artisan queue:restart
+
+3. Jalankan worker khusus arsip sebagai proses persisten menggunakan
+   pengelola proses server (misalnya Supervisor). Gunakan user yang sama
+   dengan aplikasi atau user yang memiliki akses baca/tulis storage.
+
+   php -d memory_limit=512M artisan queue:work archives --queue=archives --timeout=1800 --tries=1 --memory=384
+
+   Jangan mengganti worker WhatsApp yang sudah ada. Worker arsip memakai
+   koneksi database antrean "archives", tabel jobs yang sudah ada, dan
+   retry_after 2100 detik. Jika memakai Supervisor, gunakan autorestart=true
+   dan stopwaitsecs setidaknya 1860 agar pekerjaan aktif dapat diselesaikan.
+   Folder project pada konfigurasi worker harus sesuai aplikasi ini.
+
+4. Pastikan scheduler Laravel yang sudah digunakan tetap berjalan setiap
+   menit melalui cron. Jadwal archives:prune dijalankan setiap jam.
+   Unduhan ditolak tepat saat masa 7 hari habis, walaupun pembersihan
+   fisik berkas menunggu jadwal berikutnya. Perintah manual:
+
+   php artisan archives:prune
+
+5. Uji melalui akun SPV:
+
+   Buka Arsip Percakapan, pilih periode, isi email, lalu buat arsip.
+   Pastikan status menjadi Siap diunduh, email diterima, ZIP berisi
+   Percakapan.xlsx dan Backup.json, dan tautan lampiran dapat dibuka
+   setelah login SPV. Jika SMTP gagal, ZIP tetap tersedia dari aplikasi.
+
+Ketentuan
+
+- Arsip hanya dapat dibuat oleh SPV aktif dan diunduh oleh SPV pembuatnya.
+- Periode menggunakan waktu pesan dalam WIB, dari awal bulan/tahun
+  sampai waktu permintaan. Tiket/pelanggan terkait disertakan sebagai
+  konteks meskipun tanggal pembuatan tiket berada di luar periode pesan.
+- Riwayat tanpa tiket dan konteks pelanggan/tiket yang dihapus secara
+  soft delete tetap disertakan jika pesan aslinya masih tersedia.
+- Lampiran berupa tautan halaman aplikasi, bukan salinan berkas. Tautan
+  tetap membutuhkan aplikasi, akses SPV, dan berkas asal yang tersedia.
+- Berkas disimpan privat di storage/app/private/conversation-archives.
+  Cache sel Excel sementara juga tersimpan privat dan dihapus setelah proses.
+  Jika ekstensi pdo_sqlite tersedia, cache memakai satu berkas SQLite
+  sementara untuk mengurangi penggunaan memori dan jumlah akses berkas.
+  Tanpa ekstensi tersebut, cache memakai berkas lokal biasa.
+  Sediakan ruang disk sementara; jangan publikasikan folder ini melalui web.
+- Format Excel menyimpan nomor telepon dan isi pesan sebagai teks.
+  Pesan panjang dibagi ke beberapa baris agar tidak terpotong; JSON
+  menyimpan isi utuh. Sheet Lampiran memuat tautan setiap berkas.
+- Satu akun hanya memiliki satu permintaan aktif pada saat yang sama.
+  Batas permintaan adalah lima per jam. Arsip yang gagal dapat dibuat ulang.
+- Permintaan yang tertahan lebih dari dua jam ditandai gagal oleh
+  pembersihan terjadwal. Periksa worker jika permintaan tidak diproses.
+- Fitur ini untuk arsip, tanpa impor atau pemulihan database.
+- Pada beberapa web server/worker, storage privat harus dibagikan agar
+  server unduhan dapat membaca ZIP yang dibuat worker.

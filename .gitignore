@@ -45,3 +45,4 @@ Design Full
 *.ppsx
 *.ppsm
 /portfolio
+/output/playwright/

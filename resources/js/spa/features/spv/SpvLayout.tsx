@@ -1,4 +1,4 @@
-import { ChartNoAxesCombined } from 'lucide-react';
+import { Archive, ChartNoAxesCombined } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 import {
@@ -79,6 +79,11 @@ export function SpvLayout() {
                             label="Laporan"
                             icon={<ChartNoAxesCombined className="h-5 w-5" />}
                         />
+                        <NavItem
+                            to="/spv/archives"
+                            label="Arsip Percakapan"
+                            icon={<Archive className="h-5 w-5" />}
+                        />
                     </div>
 
                     <div className="mt-auto pt-4">
@@ -131,7 +136,7 @@ export function SpvLayout() {
                     </main>
 
                     <nav className="fixed right-0 bottom-0 left-0 z-20 border-t border-slate-200 bg-white lg:hidden">
-                        <div className="grid grid-cols-4 gap-1 px-2 py-2">
+                        <div className="grid grid-cols-5 gap-1 px-2 py-2">
                             <NavLink
                                 to="/spv/dashboard"
                                 className={({ isActive }) =>
@@ -190,6 +195,23 @@ export function SpvLayout() {
                                     aria-hidden="true"
                                 />
                                 <span>Laporan</span>
+                            </NavLink>
+                            <NavLink
+                                to="/spv/archives"
+                                className={({ isActive }) =>
+                                    cn(
+                                        'flex min-h-11 flex-col items-center justify-center gap-1 rounded-md px-2 py-2 text-xs font-semibold',
+                                        isActive
+                                            ? 'text-blue-700'
+                                            : 'text-slate-600 hover:text-slate-900',
+                                    )
+                                }
+                            >
+                                <Archive
+                                    className="h-5 w-5"
+                                    aria-hidden="true"
+                                />
+                                <span>Arsip</span>
                             </NavLink>
                         </div>
                     </nav>

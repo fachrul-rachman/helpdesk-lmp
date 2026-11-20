@@ -14,6 +14,7 @@ use App\Http\Controllers\Pic\TakeoverRequestController as PicTakeoverRequestCont
 use App\Http\Controllers\Pic\TicketController as PicTicketController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\Spv\AnalyticsController;
+use App\Http\Controllers\Spv\ConversationArchiveController;
 use App\Http\Controllers\Spv\ConversationController;
 use App\Http\Controllers\Spv\PicLookupController;
 use App\Http\Controllers\Spv\TakeoverRequestController as SpvTakeoverRequestController;
@@ -100,6 +101,10 @@ Route::middleware(['auth.jwt'])->group(function (): void {
     Route::patch('customers/{id}/notes', [TicketController::class, 'updateCustomerNotes']);
 
     Route::prefix('spv')->middleware('role:spv')->group(function (): void {
+        Route::get('conversation-archives', [ConversationArchiveController::class, 'index']);
+        Route::post('conversation-archives', [ConversationArchiveController::class, 'store'])->middleware('throttle:5,60');
+        Route::get('conversation-archives/attachments/{id}', [ConversationArchiveController::class, 'attachment']);
+        Route::get('conversation-archives/{id}/download', [ConversationArchiveController::class, 'download'])->middleware('throttle:10,1');
         Route::get('reports', [TicketReportController::class, 'index'])->middleware('throttle:60,1');
         Route::get('reports/tickets', [TicketReportController::class, 'tickets'])->middleware('throttle:60,1');
         Route::get('reports/reviews', [TicketReportController::class, 'reviews'])->middleware('throttle:60,1');

@@ -18,6 +18,8 @@ import { PicHistoryPage } from './features/pic/PicHistoryPage';
 import { PicLayout } from './features/pic/PicLayout';
 import { PicTicketDetailPage } from './features/pic/PicTicketDetailPage';
 import { PicTicketsListPage } from './features/pic/PicTicketsListPage';
+import { SpvArchiveAttachmentPage } from './features/spv/SpvArchiveAttachmentPage';
+import { SpvArchivesPage } from './features/spv/SpvArchivesPage';
 import { SpvConversationDetailPage } from './features/spv/SpvConversationDetailPage';
 import { SpvConversationsPage } from './features/spv/SpvConversationsPage';
 import { SpvCreateTicketPage } from './features/spv/SpvCreateTicketPage';
@@ -102,6 +104,14 @@ export function App() {
                     </Route>
                     <Route element={<RequireRole role="spv" />}>
                         <Route path="/spv" element={<SpvLayout />}>
+                            <Route
+                                path="archives"
+                                element={<SpvArchivesPage />}
+                            />
+                            <Route
+                                path="archives/attachments/:id"
+                                element={<SpvArchiveAttachmentPage />}
+                            />
                             <Route
                                 path="dashboard"
                                 element={<SpvDashboardPage />}

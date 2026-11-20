@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { api } from '../../lib/axios';
+import { EyeIcon, EyeOffIcon } from '../../components/common/icons';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { EyeIcon, EyeOffIcon } from '../../components/common/icons';
-import { useAuthStore } from '../../stores/authStore';
+import { api } from '../../lib/axios';
 import { clearLocalPush } from '../../lib/pushRegistration';
+import { useAuthStore } from '../../stores/authStore';
 import type { LoginResponse, UserRole } from '../../types/auth';
 
 function defaultPathForRole(role: UserRole) {
-    if (role === 'admin') return '/admin/users';
-    if (role === 'spv') return '/spv/dashboard';
+    if (role === 'admin') {
+        return '/admin/users';
+    }
+
+    if (role === 'spv') {
+        return '/spv/dashboard';
+    }
+
     return '/pic/tickets';
 }
 
@@ -20,7 +26,13 @@ export function LoginPage() {
     const navigate = useNavigate();
     const location = useLocation();
     const from = location.state?.from;
-    const destination = typeof from === 'string' && /^\/(pic|spv)\/tickets\/[a-zA-Z0-9-]+$/.test(from) ? from : null;
+    const destination =
+        typeof from === 'string' &&
+        /^(\/(pic|spv)\/tickets\/[a-zA-Z0-9-]+|\/spv\/archives(?:\/attachments\/[a-zA-Z0-9-]+)?)$/.test(
+            from,
+        )
+            ? from
+            : null;
     const accessToken = useAuthStore((s) => s.accessToken);
     const user = useAuthStore((s) => s.user);
     const setTokens = useAuthStore((s) => s.setTokens);
@@ -34,7 +46,9 @@ export function LoginPage() {
 
     useEffect(() => {
         if (accessToken && user) {
-            navigate(destination ?? defaultPathForRole(user.role), { replace: true });
+            navigate(destination ?? defaultPathForRole(user.role), {
+                replace: true,
+            });
         }
     }, [accessToken, user, navigate, destination]);
 
@@ -44,10 +58,12 @@ export function LoginPage() {
 
         if (!phoneNumber.trim() || !password.trim()) {
             setErrorMessage('Nomor HP dan password wajib diisi.');
+
             return;
         }
 
         setIsSubmitting(true);
+
         try {
             await clearLocalPush();
             const response = await api.post<LoginResponse>('/api/auth/login', {
@@ -61,7 +77,10 @@ export function LoginPage() {
             });
             setUser(response.data.user);
 
-            navigate(destination ?? defaultPathForRole(response.data.user.role), { replace: true });
+            navigate(
+                destination ?? defaultPathForRole(response.data.user.role),
+                { replace: true },
+            );
         } catch (error: any) {
             const message =
                 error?.response?.data?.message ??
@@ -75,11 +94,13 @@ export function LoginPage() {
     }
 
     return (
-        <main className="min-h-dvh grid place-items-center p-6">
+        <main className="grid min-h-dvh place-items-center p-6">
             <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
                 <div className="text-center">
                     <h1 className="text-xl font-semibold">Selamat Datang</h1>
-                    <p className="mt-1 text-sm text-slate-600">Masuk untuk melanjutkan</p>
+                    <p className="mt-1 text-sm text-slate-600">
+                        Masuk untuk melanjutkan
+                    </p>
                 </div>
 
                 <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
@@ -113,11 +134,19 @@ export function LoginPage() {
                             <Button
                                 type="button"
                                 variant="secondary"
-                                className="shrink-0 w-10 px-0"
+                                className="w-10 shrink-0 px-0"
                                 onClick={() => setShowPassword((v) => !v)}
                                 disabled={isSubmitting}
-                                aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                                title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                                aria-label={
+                                    showPassword
+                                        ? 'Sembunyikan password'
+                                        : 'Lihat password'
+                                }
+                                title={
+                                    showPassword
+                                        ? 'Sembunyikan password'
+                                        : 'Lihat password'
+                                }
                             >
                                 {showPassword ? (
                                     <EyeOffIcon className="h-5 w-5" />
@@ -134,7 +163,11 @@ export function LoginPage() {
                         </div>
                     ) : null}
 
-                    <Button type="submit" className="w-full" disabled={isSubmitting}>
+                    <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={isSubmitting}
+                    >
                         {isSubmitting ? 'Memproses…' : 'Masuk'}
                     </Button>
                 </form>
