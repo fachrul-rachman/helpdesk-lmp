@@ -45,7 +45,8 @@ class ConversationArchiveService
             $cellDatabase->beginTransaction();
             $cache = new DatabaseStore($cellDatabase, 'cache', serializableClasses: [Cell::class, IgnoredErrors::class]);
         } else {
-            $cache = new FileStore(new Filesystem, $disk->path($cellDirectory), 0600, [Cell::class, IgnoredErrors::class]);
+            // FileStore menerapkan mode ini ke berkas dan folder; folder memerlukan bit execute.
+            $cache = new FileStore(new Filesystem, $disk->path($cellDirectory), 0700, [Cell::class, IgnoredErrors::class]);
         }
         Settings::setCache(new Repository($cache));
         try {

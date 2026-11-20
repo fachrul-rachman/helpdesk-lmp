@@ -73,8 +73,14 @@ class BuildConversationArchive implements ShouldQueue
             return;
         }
         if ($archive->status !== 'ready') {
-            Storage::disk('local')->deleteDirectory($archive->directory());
             $archive->update(['status' => 'failed', 'email_status' => 'failed']);
+            try {
+                if (! Storage::disk('local')->deleteDirectory($archive->directory())) {
+                    report(new RuntimeException('Tidak dapat membersihkan arsip '.$archive->id));
+                }
+            } catch (Throwable $cleanupException) {
+                report($cleanupException);
+            }
         } elseif ($archive->email_status === 'pending') {
             $archive->update(['email_status' => 'failed']);
         }

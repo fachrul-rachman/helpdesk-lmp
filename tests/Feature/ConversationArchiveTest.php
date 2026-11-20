@@ -10,6 +10,7 @@ use App\Models\MessageAttachment;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ConversationArchiveService;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -219,4 +220,20 @@ test('queued archive fails if requester has lost SPV access', function () {
     expect($archive->fresh()->status)->toBe('failed');
     Storage::disk('local')->assertMissing($archive->zipPath());
     Mail::assertNothingSent();
+});
+
+test('cleanup permission errors cannot leave a failed archive processing or replace the original failure', function () {
+    $spv = User::factory()->create(['role' => 'spv']);
+    $archive = caArchive($spv);
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('deleteDirectory')->with($archive->directory())->once()
+        ->andThrow(new UnexpectedValueException('Permission denied'));
+    Storage::shouldReceive('disk')->with('local')->once()->andReturn($disk);
+    $service = Mockery::mock(ConversationArchiveService::class);
+    $service->shouldReceive('build')->once()->andThrow(new RuntimeException('Original export failure'));
+
+    expect(fn () => (new BuildConversationArchive($archive->id))->handle($service))
+        ->toThrow(RuntimeException::class, 'Original export failure');
+    expect($archive->fresh()->status)->toBe('failed')
+        ->and($archive->fresh()->email_status)->toBe('failed');
 });
