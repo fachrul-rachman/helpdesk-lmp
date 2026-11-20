@@ -25,6 +25,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 11, 19)->setTime(3, 0));
     Storage::fake('local');
+    Storage::fake('r2');
     Mail::fake();
     config(['mail.default' => 'smtp', 'app.url' => 'https://helpdesk.example.test']);
 });
@@ -65,6 +66,7 @@ test('request freezes WIB period queues work and prevents duplicate active reque
     $response = $this->postJson('/api/spv/conversation-archives', ['period' => 'month', 'email' => 'spv@example.test'], $headers)->assertAccepted();
     $archive = ConversationArchive::findOrFail($response->json('data.id'));
     expect($archive->start_at->utc()->format('Y-m-d H:i:s'))->toBe('2026-10-31 17:00:00');
+    expect($archive->disk)->toBe('r2');
     expect($archive->until_at->toIso8601String())->toBe(now()->toIso8601String());
     Queue::assertPushed(BuildConversationArchive::class, fn ($job) => $job->archiveId === $archive->id && $job->connection === 'archives');
     $this->postJson('/api/spv/conversation-archives', ['period' => 'year', 'email' => 'spv@example.test'], $headers)->assertStatus(409);
@@ -236,4 +238,84 @@ test('cleanup permission errors cannot leave a failed archive processing or repl
         ->toThrow(RuntimeException::class, 'Original export failure');
     expect($archive->fresh()->status)->toBe('failed')
         ->and($archive->fresh()->email_status)->toBe('failed');
+});
+
+test('R2 archive uploads ZIP before becoming ready and removes all local working files', function () {
+    $spv = User::factory()->create(['role' => 'spv']);
+    $archive = caArchive($spv, ['disk' => 'r2']);
+    (new BuildConversationArchive($archive->id))->handle(app(ConversationArchiveService::class));
+    expect($archive->fresh()->status)->toBe('ready')
+        ->and($archive->fresh()->size_bytes)->toBe(Storage::disk('r2')->size($archive->zipPath()));
+    Storage::disk('r2')->assertExists($archive->zipPath());
+    expect(Storage::disk('local')->directoryExists($archive->directory()))->toBeFalse();
+    $zip = new ZipArchive;
+    expect($zip->open(Storage::disk('r2')->path($archive->zipPath())))->toBeTrue();
+    expect(json_decode($zip->getFromName('Backup.json'), true, flags: JSON_THROW_ON_ERROR)['messages'])->toBe([]);
+    expect($zip->getFromName('Percakapan.xlsx'))->not->toBeFalse();
+    $zip->close();
+});
+
+test('R2 download issues a short lived link only to the owner and caps expiry at archive expiry', function () {
+    $spv = User::factory()->create(['role' => 'spv']);
+    $archive = caArchive($spv, ['disk' => 'r2', 'status' => 'ready', 'expires_at' => now()->addMinute()]);
+    Storage::disk('r2')->put($archive->zipPath(), 'zip');
+    Storage::disk('r2')->buildTemporaryUrlsUsing(function ($path, $expiry, $options) use ($archive) {
+        expect($path)->toBe($archive->zipPath());
+        expect($expiry->equalTo($archive->expires_at))->toBeTrue();
+        expect($options['ResponseContentDisposition'])->toContain($archive->downloadName());
+
+        return 'https://storage.example.test/archive.zip?signature=test';
+    });
+    $url = '/api/spv/conversation-archives/'.$archive->id.'/download';
+    $this->getJson($url, caHeaders(User::factory()->create(['role' => 'spv'])))->assertNotFound();
+    $this->getJson($url, caHeaders($spv))->assertOk()
+        ->assertJsonPath('url', 'https://storage.example.test/archive.zip?signature=test')
+        ->assertHeader('Cache-Control', 'no-store, private');
+    Storage::disk('r2')->delete($archive->zipPath());
+    $this->getJson($url, caHeaders($spv))->assertStatus(410);
+});
+
+test('prune removes only expired R2 archives and their local temporary files', function () {
+    $spv = User::factory()->create(['role' => 'spv']);
+    $expired = caArchive($spv, ['disk' => 'r2', 'status' => 'ready', 'expires_at' => now()->subSecond()]);
+    $valid = caArchive($spv, ['disk' => 'r2', 'status' => 'ready', 'expires_at' => now()->addDay()]);
+    Storage::disk('r2')->put($expired->zipPath(), 'expired');
+    Storage::disk('local')->put($expired->directory().'/Backup.json', 'temporary');
+    Storage::disk('r2')->put($valid->zipPath(), 'valid');
+    Storage::disk('r2')->put('media/keep.jpg', 'original');
+    $this->artisan('archives:prune')->assertSuccessful();
+    Storage::disk('r2')->assertMissing($expired->zipPath());
+    Storage::disk('local')->assertMissing($expired->directory().'/Backup.json');
+    Storage::disk('r2')->assertExists($valid->zipPath());
+    Storage::disk('r2')->assertExists('media/keep.jpg');
+    expect($expired->fresh()->status)->toBe('expired');
+});
+
+test('R2 upload failure fails the archive and never sends a ready email', function () {
+    $spv = User::factory()->create(['role' => 'spv']);
+    $archive = caArchive($spv, ['disk' => 'r2']);
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('put')->once()->andReturnFalse();
+    $disk->shouldReceive('delete')->once()->with($archive->zipPath())->andReturnTrue();
+    Storage::set('r2', $disk);
+    expect(fn () => (new BuildConversationArchive($archive->id))->handle(app(ConversationArchiveService::class)))
+        ->toThrow(RuntimeException::class, 'Tidak dapat mengunggah ZIP arsip ke R2.');
+    expect($archive->fresh()->status)->toBe('failed');
+    expect(Storage::disk('local')->directoryExists($archive->directory()))->toBeFalse();
+    Mail::assertNothingSent();
+});
+
+test('R2 cleanup errors do not block local cleanup or hide the original export error', function () {
+    $spv = User::factory()->create(['role' => 'spv']);
+    $archive = caArchive($spv, ['disk' => 'r2']);
+    Storage::disk('local')->put($archive->directory().'/temporary', 'cache');
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('delete')->once()->andThrow(new RuntimeException('R2 unavailable'));
+    Storage::set('r2', $disk);
+    $service = Mockery::mock(ConversationArchiveService::class);
+    $service->shouldReceive('build')->once()->andThrow(new RuntimeException('Original export error'));
+    expect(fn () => (new BuildConversationArchive($archive->id))->handle($service))
+        ->toThrow(RuntimeException::class, 'Original export error');
+    expect(Storage::disk('local')->directoryExists($archive->directory()))->toBeFalse();
+    expect($archive->fresh()->status)->toBe('failed');
 });

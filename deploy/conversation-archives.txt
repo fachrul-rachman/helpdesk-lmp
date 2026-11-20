@@ -62,7 +62,19 @@ Ketentuan
   soft delete tetap disertakan jika pesan aslinya masih tersedia.
 - Lampiran berupa tautan halaman aplikasi, bukan salinan berkas. Tautan
   tetap membutuhkan aplikasi, akses SPV, dan berkas asal yang tersedia.
-- Berkas disimpan privat di storage/app/private/conversation-archives.
+- Arsip baru disimpan pada disk R2 yang sudah dipakai aplikasi, dengan
+  prefix conversation-archives/. Gunakan bucket privat: Public Development
+  URL (r2.dev) dan akses Custom Domain harus nonaktif. Tautan bertanda tangan
+  tidak melindungi objek jika bucket juga dibuka melalui URL publik.
+  Kredensial yang ada harus memiliki izin baca, tulis, dan hapus pada bucket.
+- Tombol unduh meminta tautan R2 yang berlaku maksimal lima menit dan tidak
+  melewati waktu kedaluwarsa arsip. Pemegang tautan dapat mengunduh selama
+  tautan masih berlaku. Tidak perlu CORS karena unduhan berupa navigasi biasa.
+- Migrasi menambahkan kolom disk. Arsip lama tetap lokal, tidak otomatis
+  dipindahkan atau dihapus. Masalah izin arsip lokal lama masih dapat berlaku.
+- Berkas sementara dibuat di storage/app/private/conversation-archives.
+  ZIP lokal dihapus setelah unggahan R2 berhasil. Jika unggahan gagal,
+  arsip ditandai gagal dan berkas sementara dibersihkan.
   Cache sel Excel sementara juga tersimpan privat dan dihapus setelah proses.
   Jika ekstensi pdo_sqlite tersedia, cache memakai satu berkas SQLite
   sementara untuk mengurangi penggunaan memori dan jumlah akses berkas.

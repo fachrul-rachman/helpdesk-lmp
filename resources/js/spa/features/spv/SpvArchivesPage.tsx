@@ -139,14 +139,23 @@ export function SpvArchivesPage() {
                 `/api/spv/conversation-archives/${archive.id}/download`,
                 { responseType: 'blob' },
             );
-            const url = URL.createObjectURL(response.data);
+            const isLink = String(response.headers['content-type']).includes(
+                'application/json',
+            );
+            const url = isLink
+                ? JSON.parse(await response.data.text()).url
+                : URL.createObjectURL(response.data);
             const anchor = document.createElement('a');
             anchor.href = url;
             anchor.download = archive.filename;
+            anchor.referrerPolicy = 'no-referrer';
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
-            window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+
+            if (!isLink) {
+                window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+            }
         } catch (requestError: any) {
             let message = 'Unduhan gagal. Silakan coba lagi.';
 

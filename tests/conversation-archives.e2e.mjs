@@ -69,6 +69,16 @@ try {
                 ? route.continue()
                 : route.abort(),
         );
+        await page.route('**/archive-fixture.zip', (route) =>
+            route.fulfill({
+                contentType: 'application/zip',
+                headers: {
+                    'Content-Disposition':
+                        'attachment; filename="Arsip_Percakapan.zip"',
+                },
+                body: 'R2 ZIP fixture',
+            }),
+        );
         await page.route('**/api/**', async (route) => {
             const path = new URL(route.request().url()).pathname;
             const json = (body, status = 200) =>
@@ -92,6 +102,9 @@ try {
                     'Bearer archive-test-access',
                 );
 
+                if (width === 1280) {
+                    return json({ url: origin + '/archive-fixture.zip' });
+                }
                 return route.fulfill({
                     contentType: 'application/zip',
                     body: 'ZIP browser fixture',

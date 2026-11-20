@@ -44,7 +44,7 @@ class ConversationArchiveController extends Controller
                 'Masih ada arsip yang sedang diproses. Tunggu hingga selesai.');
             $archive = ConversationArchive::create([
                 'user_id' => $request->user()->id, 'email' => trim($data['email']),
-                'period' => $data['period'],
+                'period' => $data['period'], 'disk' => 'r2',
                 'start_at' => ($data['period'] === 'year' ? $until->startOfYear() : $until->startOfMonth())->utc(),
                 'until_at' => $until->utc(), 'status' => 'pending', 'email_status' => 'pending',
             ]);
@@ -70,8 +70,18 @@ class ConversationArchiveController extends Controller
         $archive = ConversationArchive::where('user_id', $request->user()->id)->findOrFail($id);
         abort_if($archive->status === 'expired' || $archive->expires_at?->isPast(), 410, 'Arsip sudah kedaluwarsa. Buat arsip baru.');
         abort_unless($archive->status === 'ready', 409, 'Arsip belum tersedia.');
-        abort_unless(Storage::disk('local')->exists($archive->zipPath()), 410, 'Berkas arsip tidak tersedia. Buat arsip baru.');
+        abort_unless(Storage::disk($archive->disk)->exists($archive->zipPath()), 410, 'Berkas arsip tidak tersedia. Buat arsip baru.');
         AuditLogger::log('conversation_archive.downloaded', $archive, [], $request->user());
+
+        if ($archive->disk === 'r2') {
+            return response()->json(['url' => Storage::disk('r2')->temporaryUrl(
+                $archive->zipPath(), now()->addMinutes(5)->min($archive->expires_at), [
+                    'ResponseContentType' => 'application/zip',
+                    'ResponseContentDisposition' => 'attachment; filename="'.$archive->downloadName().'"',
+                    'ResponseCacheControl' => 'no-store, private',
+                ],
+            )])->header('Cache-Control', 'no-store, private');
+        }
 
         return response()->download(Storage::disk('local')->path($archive->zipPath()), $archive->downloadName(), [
             'Content-Type' => 'application/zip', 'Cache-Control' => 'no-store, private',

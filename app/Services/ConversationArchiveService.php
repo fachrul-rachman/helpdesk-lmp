@@ -79,7 +79,24 @@ class ConversationArchiveService
                 throw new RuntimeException('Tidak dapat menyelesaikan ZIP arsip.');
             }
         }
-        $disk->delete([$archive->directory().'/Backup.json', $archive->directory().'/Percakapan.xlsx']);
+        if ($archive->disk === 'r2') {
+            $stream = fopen($disk->path($archive->zipPath()), 'rb');
+            if ($stream === false) {
+                throw new RuntimeException('Tidak dapat membaca ZIP arsip.');
+            }
+            try {
+                if (! Storage::disk('r2')->put($archive->zipPath(), $stream, ['ContentType' => 'application/zip'])) {
+                    throw new RuntimeException('Tidak dapat mengunggah ZIP arsip ke R2.');
+                }
+            } finally {
+                fclose($stream);
+            }
+            if (! $disk->deleteDirectory($archive->directory())) {
+                throw new RuntimeException('Tidak dapat membersihkan berkas sementara arsip.');
+            }
+        } else {
+            $disk->delete([$archive->directory().'/Backup.json', $archive->directory().'/Percakapan.xlsx']);
+        }
 
         return $count;
     }

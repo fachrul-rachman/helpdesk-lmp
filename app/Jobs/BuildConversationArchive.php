@@ -46,7 +46,7 @@ class BuildConversationArchive implements ShouldQueue
             $count = $service->build($archive);
             $archive->update([
                 'status' => 'ready', 'message_count' => $count,
-                'size_bytes' => Storage::disk('local')->size($archive->zipPath()),
+                'size_bytes' => Storage::disk($archive->disk)->size($archive->zipPath()),
                 'completed_at' => now(), 'expires_at' => now()->addDays(7),
             ]);
         } catch (Throwable $exception) {
@@ -74,6 +74,15 @@ class BuildConversationArchive implements ShouldQueue
         }
         if ($archive->status !== 'ready') {
             $archive->update(['status' => 'failed', 'email_status' => 'failed']);
+            if ($archive->disk === 'r2') {
+                try {
+                    if (! Storage::disk('r2')->delete($archive->zipPath())) {
+                        report(new RuntimeException('Tidak dapat membersihkan ZIP R2 '.$archive->id));
+                    }
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
             try {
                 if (! Storage::disk('local')->deleteDirectory($archive->directory())) {
                     report(new RuntimeException('Tidak dapat membersihkan arsip '.$archive->id));
