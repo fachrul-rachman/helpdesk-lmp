@@ -57,6 +57,11 @@
         "vite-plugin-pwa": "^1.3.0",
         "zustand": "^5.0.13"
     },
+    "overrides": {
+        "workbox-build": {
+            "glob": "^15.0.20"
+        }
+    },
     "optionalDependencies": {
         "@rollup/rollup-linux-x64-gnu": "4.9.5",
         "@tailwindcss/oxide-linux-x64-gnu": "^4.0.1",
