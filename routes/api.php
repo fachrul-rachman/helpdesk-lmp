@@ -25,7 +25,10 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketSubcategoryController;
 use App\Http\Controllers\Webhook\N8nWebhookController;
 use App\Http\Controllers\Webhook\WhatsAppWebhookController;
+use App\Http\Controllers\WhatsAppHealthController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('health/whatsapp', WhatsAppHealthController::class)->middleware('throttle:10,1');
 
 Route::prefix('auth')->group(function (): void {
     Route::post('login', [AuthController::class, 'login']);
