@@ -1,9 +1,13 @@
 <?php
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 
 beforeEach(function () {
+    $this->freezeTime();
     config([
         'app.url' => 'https://helpdesk.example.test',
         'services.meta_whatsapp.api_url' => 'https://graph.facebook.com/v27.0',
@@ -40,6 +44,9 @@ test('health reports callback drift, missing subscriptions and failed checks', f
     $headers = ['Authorization' => 'Bearer monitor-token'];
     $response = $this->getJson('/api/health/whatsapp', $headers)->assertStatus($expectedStatus)
         ->assertJsonPath('status', $expectedStatus === 200 ? 'ok' : 'error')
+        ->assertJsonPath('checks.application', 'ok')
+        ->assertJsonPath('checks.database', 'ok')
+        ->assertJsonPath('checks.cache', 'ok')
         ->assertJsonPath('checks.'.$expectedCheck, $expectedResult)
         ->assertJsonStructure(['checked_at'])
         ->assertDontSee('private Meta error');
@@ -55,3 +62,26 @@ test('health reports callback drift, missing subscriptions and failed checks', f
     'no messages field' => [null, [], null, 200, 503, 'messages_subscription', 'missing'],
     'WABA API rejects token' => [null, ['messages'], null, 403, 503, 'waba_subscription', 'check_failed'],
 ]);
+
+test('database failure still returns WhatsApp status in the same response', function () {
+    Cache::put('health:whatsapp:meta', ['checked_at' => now()->toIso8601String(), 'checks' => ['webhook_url' => 'ok']], 60);
+    DB::shouldReceive('select')->once()->with('select 1')->andThrow(new RuntimeException('private database error'));
+
+    $this->getJson('/api/health/whatsapp', ['Authorization' => 'Bearer monitor-token'])->assertStatus(503)
+        ->assertJsonPath('checks.database', 'check_failed')
+        ->assertJsonPath('checks.webhook_url', 'ok')
+        ->assertDontSee('private database error');
+});
+
+test('cache failure is reported without calling Meta', function () {
+    Http::fake();
+    RateLimiter::getFacadeRoot();
+    Cache::shouldReceive('get')->once()->with('health:whatsapp:meta')->andThrow(new RuntimeException('private cache error'));
+
+    $this->getJson('/api/health/whatsapp', ['Authorization' => 'Bearer monitor-token'])->assertStatus(503)
+        ->assertJsonPath('checks.cache', 'check_failed')
+        ->assertJsonPath('checks.database', 'ok')
+        ->assertJsonPath('checks.webhook_url', 'check_failed')
+        ->assertDontSee('private cache error');
+    Http::assertNothingSent();
+});

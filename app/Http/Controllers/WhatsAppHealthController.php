@@ -6,7 +6,10 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
 
 class WhatsAppHealthController extends Controller
 {
@@ -20,12 +23,46 @@ class WhatsAppHealthController extends Controller
             ]);
         }
 
-        $result = Cache::remember('health:whatsapp', 60, fn () => $this->check());
+        $checks = ['application' => 'ok', 'database' => 'ok', 'cache' => 'ok'];
+        try {
+            DB::select('select 1');
+        } catch (\Exception) {
+            $checks['database'] = 'check_failed';
+        }
 
-        return response()->json($result, $result['status'] === 'ok' ? 200 : 503, ['Cache-Control' => 'no-store']);
+        $whatsApp = null;
+        try {
+            if (! RateLimiter::attempt('health:whatsapp:requests', 10, fn () => true, 60)) {
+                return response()->json(['status' => 'rate_limited'], 429, [
+                    'Cache-Control' => 'no-store', 'Retry-After' => RateLimiter::availableIn('health:whatsapp:requests'),
+                ]);
+            }
+            $whatsApp = Cache::get('health:whatsapp:meta');
+            if ($whatsApp === null) {
+                $whatsApp = $this->checkWhatsApp();
+                if (! Cache::put('health:whatsapp:meta', $whatsApp, 60)) {
+                    $checks['cache'] = 'check_failed';
+                }
+            }
+        } catch (RuntimeException) {
+            $checks['cache'] = 'check_failed';
+        }
+
+        $checks += $whatsApp['checks'] ?? [
+            'webhook_url' => 'check_failed', 'messages_subscription' => 'check_failed',
+            'waba_subscription' => 'check_failed', 'effective_webhook_url' => 'check_failed',
+        ];
+        $healthy = array_diff($checks, ['ok']) === [];
+
+        return response()->json([
+            'status' => $healthy ? 'ok' : 'error',
+            'checked_at' => now()->toIso8601String(),
+            'whatsapp_checked_at' => $whatsApp['checked_at'] ?? null,
+            'checks' => $checks,
+        ], $healthy ? 200 : 503, ['Cache-Control' => 'no-store']);
     }
 
-    private function check(): array
+    private function checkWhatsApp(): array
     {
         $config = config('services.meta_whatsapp');
         $appId = (string) $config['health']['app_id'];
@@ -57,7 +94,6 @@ class WhatsAppHealthController extends Controller
         ];
 
         return [
-            'status' => count(array_diff($checks, ['ok'])) === 0 ? 'ok' : 'error',
             'checked_at' => now()->toIso8601String(),
             'checks' => $checks,
         ];

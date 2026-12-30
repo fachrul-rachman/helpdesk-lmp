@@ -28,7 +28,7 @@ use App\Http\Controllers\Webhook\WhatsAppWebhookController;
 use App\Http\Controllers\WhatsAppHealthController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('health/whatsapp', WhatsAppHealthController::class)->middleware('throttle:10,1');
+Route::get('health/whatsapp', WhatsAppHealthController::class);
 
 Route::prefix('auth')->group(function (): void {
     Route::post('login', [AuthController::class, 'login']);
